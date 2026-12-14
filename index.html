@@ -298,7 +298,7 @@ $("#date").textContent=new Date().toLocaleDateString("ru-RU",{weekday:"long",day
 function start(d){POOL=d.pool;ensureDay();renderPosts()}
 const get=u=>fetch(u,{cache:"no-store"}).then(r=>r.ok?r.json():Promise.reject(r.status));
 function loadStats(){if(window.__STATS){STATS=window.__STATS;renderStats();return}get("stats.json").then(j=>{STATS=j;renderStats()}).catch(()=>{})}
-if(window.__POSTS)start(window.__POSTS);else get("posts.json").then(start).catch(()=>{$("#posts").append(el("p","hint","Посты не загрузились. Проверь интернет и открой ещё раз."))});
+if(window.__POSTS)start(window.__POSTS);else get("pool.json").then(start).catch(()=>{$("#posts").append(el("p","hint","Посты не загрузились. Проверь интернет и открой ещё раз."))});
 loadStats();renderJ();
 if(TG){try{if(TG.isVersionAtLeast("8.0")&&TG.requestFullscreen&&/ios|android/.test(TG.platform))TG.requestFullscreen()}catch(_){}
  try{if(TG.isVersionAtLeast("8.0")&&TG.addToHomeScreen){TG.checkHomeScreenStatus(st=>{if(st==="missed"||st==="unknown")$("#a2h").hidden=false});$("#a2h").onclick=()=>TG.addToHomeScreen()}}catch(_){}}
