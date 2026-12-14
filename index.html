@@ -113,6 +113,7 @@ canvas{position:fixed;inset:0;pointer-events:none;z-index:70}
 .seg{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}.seg button{flex:1;border:0;border-radius:14px;padding:10px 8px;font:600 13px var(--b);background:var(--glass2);color:var(--mute);white-space:nowrap}.seg button.on{background:var(--mint);color:#04150e}
 .more{border:0;background:none;color:var(--mint);font:600 14px var(--b);padding:0 0 12px}
 .rep button.tg{font-size:12px}
+.qrow{display:flex;gap:10px;align-items:center;padding:12px 14px;margin-bottom:8px}.qrow .w{flex:1;min-width:0}.qrow b{display:block;font:600 13px var(--d);color:var(--mint)}.qrow span{display:block;font-size:13.5px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.qrow button{border:0;border-radius:12px;padding:9px 12px;font:600 13px var(--b);background:rgba(255,92,80,.16);color:#ff7d70}
 </style>
 </head>
 <body>
@@ -120,6 +121,7 @@ canvas{position:fixed;inset:0;pointer-events:none;z-index:70}
 <div class="app">
 <section class="view on" id="v-today">
  <div class="hi"><small id="date"></small><h1>Посты на сегодня</h1></div>
+ <div id="queue"></div>
  <div id="posts"></div>
  <button class="link" id="restore" hidden></button>
  <h2>Темы про запас</h2><div class="ideas" id="ideas"></div>
@@ -171,7 +173,7 @@ $("#back").onclick=closeSheet;
 /* ---------- посты ---------- */
 const COL={"Отношения":"#ffb4a4","Границы":"#9bf5cf","Тревога":"#7df0bf","Декабрь":"#a9e4f2","Семья":"#ffd68a","Работа":"#d8e8a8","Стыд":"#e3c4ff","Усталость":"#b9c7ff","Дружба":"#ffc46b","Психолог":"#c7f0e0","Потери":"#bcd4e6"};
 const TIMES=["09:30","13:00","20:30"];
-const S=Object.assign({seen:[],ed:{},sent:{},queued:{},pause:false,day:null},JSON.parse(localStorage.getItem("lt4")||"{}"));
+const S=Object.assign({seen:[],ed:{},q:{},pause:false,day:null},JSON.parse(localStorage.getItem("lt4")||"{}"));
 const save=()=>localStorage.setItem("lt4",JSON.stringify(S));
 let POOL=[];
 const byId=id=>POOL.find(p=>p.id===id);
@@ -181,8 +183,13 @@ function fresh(taken){let p=POOL.find(q=>!S.seen.includes(q.id)&&!taken.includes
  if(p)S.seen.push(p.id);return p&&p.id}
 function ensureDay(){if(S.day&&S.day.date===today&&S.day.ids.every(byId))return;const ids=[];for(let k=0;k<3;k++){const id=fresh(ids);if(id)ids.push(id)}S.day={date:today,ids,hidden:[]};save()}
 const OPEN=new Set();
-function whenText(id){const t=timeOf(id),n=new Date();return t<pad(n.getHours())+":"+pad(n.getMinutes())?"можно сейчас":"лучше в "+t}
-const shown=()=>S.day?S.day.ids.filter(id=>!S.day.hidden.includes(id)):[];
+function slots(n){const busy=new Set(Object.keys(S.q).filter(inQueue).map(k=>new Date(S.q[k].due).getTime())),out=[],now=Date.now()+5*60000;
+ for(let d=0;out.length<n&&d<30;d++)for(const t of TIMES){const x=new Date();x.setDate(x.getDate()+d);const[h,m]=t.split(":");x.setHours(+h,+m,0,0);if(x.getTime()>now&&!busy.has(x.getTime())&&out.length<n)out.push(x)}return out}
+function dayWord(d){const k=key(d),t=new Date();t.setDate(t.getDate()+1);return k===today?"сегодня":k===key(t)?"завтра":d.toLocaleDateString("ru-RU",{day:"numeric",month:"short"})}
+const at=d=>dayWord(d)+" в "+pad(d.getHours())+":"+pad(d.getMinutes());
+function whenText(id){const i=shown().indexOf(id);return i<0?"":at(slots(shown().length)[i])}
+const inQueue=id=>S.q[id]&&new Date(S.q[id].due)>new Date();
+const shown=()=>S.day?S.day.ids.filter(id=>!S.day.hidden.includes(id)&&!inQueue(id)):[];
 const timeOf=id=>TIMES[S.day.ids.indexOf(id)]||"18:00";
 function chip(tag){const c=el("span","chip",tag);c.style.background=COL[tag]||"#7df0bf";return c}
 function check(pa){const bad=[],all=pa.join("\n");
@@ -196,18 +203,18 @@ function check(pa){const bad=[],all=pa.join("\n");
  return{bad}}
 function renderPosts(){const box=$("#posts");box.textContent="";
  shown().forEach(id=>{const p=byId(id),pa=parts(id),c=el("div","post");
-  const ph=el("div","ph");ph.append(chip((p.n?"№"+p.n+" · ":"")+p.tag));if(S.sent[id])ph.append(el("span","sent","открыт в Threads"));ph.append(el("span","tmc",whenText(id)));c.append(ph);
+  const ph=el("div","ph");ph.append(chip((p.n?"№"+p.n+" · ":"")+p.tag));ph.append(el("span","tmc",whenText(id)));c.append(ph);
   (OPEN.has(id)?pa:pa.slice(0,1)).forEach((t,k)=>c.append(el("div","pt"+(k?"":" f")+(k&&k===pa.length-1?" l":""),t)));
   if(pa.length>1)c.append(btn("more",OPEN.has(id)?"Свернуть":"Читать дальше · ещё "+(pa.length-1),()=>{OPEN.has(id)?OPEN.delete(id):OPEN.add(id);hap();renderPosts()}));
   const bad=check(pa).bad;if(bad.length)c.append(el("div","flag bad",bad[0]));
-  const r=el("div","row");r.append(btn("b pri","Править",()=>editPost(id)),btn("b","Другой",()=>swap(id)),btn("b","Пропустить",()=>skip(id,c)));c.append(r);box.append(c)});
- if(!shown().length)box.append(el("p","hint","На сегодня всё пропущено. Возьми тему из запаса."));
- const h=S.day.hidden.length;$("#restore").hidden=!h;$("#restore").textContent="Вернуть пропущенные ("+h+")";renderIdeas();syncDock()}
+  const r=el("div","row");r.append(btn("b pri","Править",()=>editPost(id)),btn("b","Другой",()=>swap(id)),btn("b","Убрать",()=>skip(id,c)));c.append(r);box.append(c)});
+ if(!shown().length)box.append(el("p","hint","Карточек на сегодня не осталось. Можно взять тему из запаса."));
+ const h=S.day.hidden.length;$("#restore").hidden=!h;$("#restore").textContent="Вернуть убранные ("+h+")";renderQueue();renderIdeas();syncDock()}
 function swap(id){const n=fresh(S.day.ids);if(!n)return toast("Других постов пока нет");S.day.ids[S.day.ids.indexOf(id)]=n;save();hap("medium");renderPosts()}
 function skip(id,card){if(S.day.hidden.includes(id))return;card.classList.add("gone");hap("medium");S.day.hidden.push(id);save();setTimeout(renderPosts,300)}
 $("#restore").onclick=()=>{S.day.hidden=[];save();hap();renderPosts()};
 function renderIdeas(){const b=$("#ideas");b.textContent="";
- POOL.filter(p=>!S.day.ids.includes(p.id)).sort((a,c)=>S.seen.includes(a.id)-S.seen.includes(c.id)).slice(0,6).forEach(p=>{
+ POOL.filter(p=>!S.day.ids.includes(p.id)&&!inQueue(p.id)).sort((a,c)=>S.seen.includes(a.id)-S.seen.includes(c.id)).slice(0,6).forEach(p=>{
   const d=el("button","idea");d.append(chip(p.tag),el("span",null,parts(p.id)[0].split("\n")[0]),el("span","a","+ добавить в сегодня"));
   d.onclick=()=>{S.day.ids.push(p.id);if(!S.seen.includes(p.id))S.seen.push(p.id);save();hap("medium");renderPosts();toast("Добавлено в посты на сегодня");const n=$$("#posts .post").pop();n&&n.scrollIntoView({behavior:"smooth",block:"center"})};b.append(d)})}
 function editPost(id){const cur=[...parts(id)];sheet(sh=>{sh.append(el("h3",null,"Правка поста"));const list=el("div");sh.append(list);const warn=el("p","hint");
@@ -219,23 +226,29 @@ function editPost(id){const cur=[...parts(id)];sheet(sh=>{sh.append(el("h3",null
 
 /* ---------- отправка (только по нажатию) ---------- */
 async function copyText(t){try{await navigator.clipboard.writeText(t);return true}catch(_){const a=document.createElement("textarea");a.value=t;a.style.cssText="position:fixed;opacity:0;user-select:text;-webkit-user-select:text";document.body.append(a);a.select();a.setSelectionRange(0,t.length);let ok=false;try{ok=document.execCommand("copy")}catch(e){}a.remove();return ok}}
-function syncDock(){const g=$("#go"),n=shown().length;g.classList.toggle("paused",S.pause);$("#gl").textContent=S.pause?"Пауза включена":"Отправить в Threads";$("#gs").textContent=S.pause?"отправка закрыта":n+" "+(n===1?"пост":n>1&&n<5?"поста":"постов")+" на выбор";$("#sw").classList.toggle("on",S.pause)}
+const plural=n=>n===1?"пост":n>1&&n<5?"поста":"постов";
+function syncDock(){const g=$("#go"),n=shown().length;g.classList.toggle("paused",S.pause);$("#gl").textContent=S.pause?"Пауза включена":n?"Отправить "+n+" "+plural(n):"Всё отправлено";$("#gs").textContent=S.pause?"отправка закрыта":n?"выйдут сами по времени":"новых карточек нет";$("#sw").classList.toggle("on",S.pause)}
 $("#sw").onclick=()=>{S.pause=!S.pause;save();hap("medium");syncDock()};
-$("#go").onclick=()=>{if(S.pause)return toast("Выключи паузу внизу страницы");const ids=shown();if(!ids.length)return toast("Постов на сегодня нет");
- sheet(sh=>{sh.append(el("h3",null,"Отправка в Threads"),el("p","hint","Пока ты не нажмёшь «Опубликовать» внутри Threads, ничего никуда не уходит: можно просто закрыть. Уже опубликованное удаляется в самом Threads и видно в твоём профиле. Время на карточке это подсказка, по расписанию ничего не отправляется."));
-  const auto=el("div");sh.append(auto);bufferButton(auto,ids);
-  ids.forEach(id=>{const pa=parts(id),w=el("div","glass ses");w.append(el("b",null,whenText(id)+" · "+byId(id).tag),el("p",null,pa[0]));
-   w.append(btn("btn2","Открыть в Threads",()=>{hap("medium");S.sent[id]=today;save();renderPosts();openLink("https://www.threads.com/intent/post?text="+encodeURIComponent(pa[0]))}));
-   pa.slice(1).forEach((t,k)=>{const c=btn("btn2 g","Скопировать часть "+(k+2),async()=>{const ok=await copyText(t);hap();toast(ok?"Скопировано":"Не скопировалось, открой «Править» и выдели текст");if(ok)c.textContent="Часть "+(k+2)+" ✓"});w.append(c)});
-   sh.append(w)})})};
 const iso=d=>{const o=-d.getTimezoneOffset(),a=Math.abs(o);return key(d)+"T"+pad(d.getHours())+":"+pad(d.getMinutes())+":00"+(o>=0?"+":"-")+pad(a/60|0)+":"+pad(a%60)};
-async function bufferButton(box,ids){if(!window.claude)return;let mcp=null;try{mcp=await claude.use("mcp")}catch(e){}if(!mcp||!box.isConnected)return;
- const err=el("p","hint"),b=btn("btn2","Поставить всё в очередь Buffer",async()=>{b.disabled=true;b.textContent="Ставлю в очередь…";err.textContent="";let n=0;
-  try{for(const id of ids){if(S.queued[id]===today)continue;const pa=parts(id),[h,m]=timeOf(id).split(":"),d=new Date();d.setHours(+h,+m,0,0);if(d<new Date())d.setDate(d.getDate()+1);
-    await mcp.callTool("Buffer","create_post",{channelId:CH,schedulingType:"automatic",mode:"customScheduled",dueAt:iso(d),text:pa[0],metadata:{threads:{type:"post",thread:pa.map(t=>({text:t}))}}});S.queued[id]=today;save();n++}
-   b.textContent=n?"В очереди Buffer: "+n:"Уже в очереди"}
-  catch(e){b.disabled=false;b.textContent="Повторить";err.textContent="Buffer не принял (ушло "+n+"): "+((e&&(e.message||e.code))||String(e))}});
- box.append(b,err)}
+const api=body=>fetch(CFG.script,{method:"POST",body:JSON.stringify({initData:TG.initData,...body})}).then(r=>r.json()).then(r=>{if(!r.ok)throw new Error(r.error);return r});
+async function sender(){if(CFG.script&&TG&&TG.initData)return{send:async(id,pa,due)=>(await api({action:"schedule",key:id,parts:pa,dueAt:iso(due)})).id,cancel:bid=>api({action:"cancel",id:bid})};
+ if(window.claude){let m=null;try{m=await claude.use("mcp")}catch(e){}if(m)return{send:async(id,pa,due)=>{await m.callTool("Buffer","create_post",{channelId:CH,schedulingType:"automatic",mode:"customScheduled",dueAt:iso(due),text:pa[0],metadata:{threads:{type:"post",thread:pa.map(t=>({text:t}))}}});return null},cancel:null}}
+ return null}
+$("#go").onclick=async()=>{if(S.pause)return toast("Выключи паузу внизу страницы");const ids=shown();if(!ids.length)return toast("Отправлять нечего");hap("medium");const out=await sender(),when=slots(ids.length);
+ sheet(sh=>{sh.append(el("h3",null,out?"Отправить в Threads?":"Автоотправка не подключена"));
+  sh.append(el("p","hint",out?"Посты выйдут сами в это время. До выхода их можно отменить.":"Её нужно один раз настроить. Пока этого не сделано, ничего само не уйдёт. Можно опубликовать пост руками: нажми на него."));
+  ids.forEach((id,i)=>{const r=el("div","glass qrow"),w=el("div","w");w.append(el("b",null,out?at(when[i]):byId(id).tag),el("span",null,parts(id)[0].split("\n")[0]));r.append(w);if(!out)r.onclick=()=>manual(id);sh.append(r)});
+  if(out){const err=el("p","hint"),go=btn("btn2","Отправить "+ids.length+" "+plural(ids.length),async()=>{go.disabled=true;go.textContent="Отправляю…";err.textContent="";let n=0;
+     try{for(let i=0;i<ids.length;i++){const id=ids[i],bid=await out.send(id,parts(id),when[i]);S.q[id]={bid,due:when[i].toISOString()};save();n++}closeSheet();hap("heavy");toast("В очереди: "+n+" "+plural(n))}
+     catch(e){go.disabled=false;go.textContent="Повторить";err.textContent="Не отправилось (ушло "+n+"): "+(e.message||e.code||e)}renderPosts()});sh.append(go,err,btn("btn2 g","Не сейчас",closeSheet))}})};
+function renderQueue(){const b=$("#queue");b.textContent="";const ids=Object.keys(S.q).filter(id=>inQueue(id)&&byId(id)).sort((a,c)=>S.q[a].due.localeCompare(S.q[c].due));if(!ids.length)return;
+ b.append(el("h2",null,"Выйдут сами"));b.lastChild.style.marginTop="0";
+ ids.forEach(id=>{const r=el("div","glass qrow"),w=el("div","w");w.append(el("b",null,at(new Date(S.q[id].due))),el("span",null,parts(id)[0].split("\n")[0]));r.append(w,btn(null,"Отменить",()=>cancel(id)));b.append(r)})}
+async function cancel(id){const out=await sender();if(!S.q[id].bid||!out||!out.cancel)return toast("Этот пост отменяется в самом Buffer");
+ try{await out.cancel(S.q[id].bid);delete S.q[id];save();hap("medium");toast("Отменено");renderPosts()}catch(e){toast("Не отменилось: "+e.message)}}
+async function copyText(t){try{await navigator.clipboard.writeText(t);return true}catch(_){const a=document.createElement("textarea");a.value=t;a.style.cssText="position:fixed;opacity:0;user-select:text;-webkit-user-select:text";document.body.append(a);a.select();a.setSelectionRange(0,t.length);let ok=false;try{ok=document.execCommand("copy")}catch(e){}a.remove();return ok}}
+function manual(id){const pa=parts(id);sheet(sh=>{sh.append(el("h3",null,"Опубликовать руками"),btn("btn2","Открыть первую часть в Threads",()=>openLink("https://www.threads.com/intent/post?text="+encodeURIComponent(pa[0]))));
+ pa.slice(1).forEach((t,k)=>{const c=btn("btn2 g","Скопировать часть "+(k+2),async()=>{const ok=await copyText(t);toast(ok?"Скопировано":"Не скопировалось");if(ok)c.textContent="Часть "+(k+2)+" ✓"});sh.append(c)})})}
 
 /* ---------- клиенты ---------- */
 const CC=["#9bf5cf","#ffd68a","#ffb4a4","#a9e4f2","#d8e8a8","#e3c4ff"];
