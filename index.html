@@ -103,6 +103,16 @@ canvas{position:fixed;inset:0;pointer-events:none;z-index:70}
 .toast{top:calc(var(--tg-safe-area-inset-top,env(safe-area-inset-top)) + var(--tg-content-safe-area-inset-top,0px) + 10px)}
 .hi small{display:block;text-transform:none}.hi small::first-letter{text-transform:uppercase}
 
+
+/* спокойный фон без размытия: не дёргается на телефоне */
+.aurora{transform:none;background:radial-gradient(90% 45% at 0 0,rgba(31,122,88,.45),transparent 70%),radial-gradient(70% 40% at 100% 40%,rgba(185,121,42,.2),transparent 70%),var(--bg)}.aurora i{display:none}
+*{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}.post{animation:none}.tabs{background:#121e19}
+.two{grid-template-columns:1fr}input[type=date],input[type=time]{-webkit-appearance:none;appearance:none;display:block;min-width:0;height:50px;text-align:left}input::-webkit-date-and-time-value{text-align:left}
+.sec{border:1px solid var(--line);background:rgba(255,255,255,.03);border-radius:20px;padding:14px;margin-top:12px}.sec h4{margin:0 0 10px;font:600 13px var(--d);letter-spacing:.04em}.sec .btn2{margin-top:10px}
+.btn2.red{background:rgba(255,92,80,.16);color:#ff7d70;border:1px solid rgba(255,92,80,.45);margin-top:22px}
+.seg{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}.seg button{flex:1;border:0;border-radius:14px;padding:10px 8px;font:600 13px var(--b);background:var(--glass2);color:var(--mute);white-space:nowrap}.seg button.on{background:var(--mint);color:#04150e}
+.more{border:0;background:none;color:var(--mint);font:600 14px var(--b);padding:0 0 12px}
+.rep button.tg{font-size:12px}
 </style>
 </head>
 <body>
@@ -125,7 +135,10 @@ canvas{position:fixed;inset:0;pointer-events:none;z-index:70}
  <p class="hint" id="money"></p>
 </section>
 <section class="view" id="v-st">
- <div class="hi"><small id="upd"></small><h1>Threads за 30 дней</h1></div>
+ <div class="hi"><small id="upd"></small><h1>Статистика Threads</h1></div>
+ <div class="seg" id="seg"><button data-d="1">Сутки</button><button data-d="3">3 дня</button><button data-d="7">Неделя</button><button data-d="30" class="on">30 дней</button><button data-d="0">Свой</button></div>
+ <div class="two" id="range" hidden><input class="in" type="date" id="from" aria-label="С"><input class="in" type="date" id="to" aria-label="По"></div>
+ <p class="hint" id="stnote"></p>
  <div class="tiles" id="tiles"></div>
  <h2>Лучшие посты</h2><div id="best"></div>
 </section>
@@ -167,6 +180,8 @@ function fresh(taken){let p=POOL.find(q=>!S.seen.includes(q.id)&&!taken.includes
  if(!p){S.seen=[...taken];p=POOL.find(q=>!taken.includes(q.id))}
  if(p)S.seen.push(p.id);return p&&p.id}
 function ensureDay(){if(S.day&&S.day.date===today&&S.day.ids.every(byId))return;const ids=[];for(let k=0;k<3;k++){const id=fresh(ids);if(id)ids.push(id)}S.day={date:today,ids,hidden:[]};save()}
+const OPEN=new Set();
+function whenText(id){const t=timeOf(id),n=new Date();return t<pad(n.getHours())+":"+pad(n.getMinutes())?"можно сейчас":"лучше в "+t}
 const shown=()=>S.day?S.day.ids.filter(id=>!S.day.hidden.includes(id)):[];
 const timeOf=id=>TIMES[S.day.ids.indexOf(id)]||"18:00";
 function chip(tag){const c=el("span","chip",tag);c.style.background=COL[tag]||"#7df0bf";return c}
@@ -181,8 +196,9 @@ function check(pa){const bad=[],all=pa.join("\n");
  return{bad}}
 function renderPosts(){const box=$("#posts");box.textContent="";
  shown().forEach(id=>{const p=byId(id),pa=parts(id),c=el("div","post");
-  const ph=el("div","ph");ph.append(chip(p.tag));if(S.sent[id])ph.append(el("span","sent","открыт в Threads"));ph.append(el("span","tmc",timeOf(id)));c.append(ph);
-  pa.forEach((t,k)=>c.append(el("div","pt"+(k?"":" f")+(k&&k===pa.length-1?" l":""),t)));
+  const ph=el("div","ph");ph.append(chip((p.n?"№"+p.n+" · ":"")+p.tag));if(S.sent[id])ph.append(el("span","sent","открыт в Threads"));ph.append(el("span","tmc",whenText(id)));c.append(ph);
+  (OPEN.has(id)?pa:pa.slice(0,1)).forEach((t,k)=>c.append(el("div","pt"+(k?"":" f")+(k&&k===pa.length-1?" l":""),t)));
+  if(pa.length>1)c.append(btn("more",OPEN.has(id)?"Свернуть":"Читать дальше · ещё "+(pa.length-1),()=>{OPEN.has(id)?OPEN.delete(id):OPEN.add(id);hap();renderPosts()}));
   const bad=check(pa).bad;if(bad.length)c.append(el("div","flag bad",bad[0]));
   const r=el("div","row");r.append(btn("b pri","Править",()=>editPost(id)),btn("b","Другой",()=>swap(id)),btn("b","Пропустить",()=>skip(id,c)));c.append(r);box.append(c)});
  if(!shown().length)box.append(el("p","hint","На сегодня всё пропущено. Возьми тему из запаса."));
@@ -206,9 +222,9 @@ async function copyText(t){try{await navigator.clipboard.writeText(t);return tru
 function syncDock(){const g=$("#go"),n=shown().length;g.classList.toggle("paused",S.pause);$("#gl").textContent=S.pause?"Пауза включена":"Отправить в Threads";$("#gs").textContent=S.pause?"отправка закрыта":n+" "+(n===1?"пост":n>1&&n<5?"поста":"постов")+" на выбор";$("#sw").classList.toggle("on",S.pause)}
 $("#sw").onclick=()=>{S.pause=!S.pause;save();hap("medium");syncDock()};
 $("#go").onclick=()=>{if(S.pause)return toast("Выключи паузу внизу страницы");const ids=shown();if(!ids.length)return toast("Постов на сегодня нет");
- sheet(sh=>{sh.append(el("h3",null,"Отправка в Threads"),el("p","hint","Открой пост и нажми «Опубликовать» в Threads. Продолжение: скопируй часть и вставь ответом под своим постом."));
+ sheet(sh=>{sh.append(el("h3",null,"Отправка в Threads"),el("p","hint","Пока ты не нажмёшь «Опубликовать» внутри Threads, ничего никуда не уходит: можно просто закрыть. Уже опубликованное удаляется в самом Threads и видно в твоём профиле. Время на карточке это подсказка, по расписанию ничего не отправляется."));
   const auto=el("div");sh.append(auto);bufferButton(auto,ids);
-  ids.forEach(id=>{const pa=parts(id),w=el("div","glass ses");w.append(el("b",null,timeOf(id)+" · "+byId(id).tag),el("p",null,pa[0]));
+  ids.forEach(id=>{const pa=parts(id),w=el("div","glass ses");w.append(el("b",null,whenText(id)+" · "+byId(id).tag),el("p",null,pa[0]));
    w.append(btn("btn2","Открыть в Threads",()=>{hap("medium");S.sent[id]=today;save();renderPosts();openLink("https://www.threads.com/intent/post?text="+encodeURIComponent(pa[0]))}));
    pa.slice(1).forEach((t,k)=>{const c=btn("btn2 g","Скопировать часть "+(k+2),async()=>{const ok=await copyText(t);hap();toast(ok?"Скопировано":"Не скопировалось, открой «Править» и выдели текст");if(ok)c.textContent="Часть "+(k+2)+" ✓"});w.append(c)});
    sh.append(w)})})};
@@ -262,35 +278,48 @@ function addSheet(date,preset){sheet(sh=>{sh.append(el("h3",null,"Новая з�
   sh.append(name,el("span","lab","Когда"),two,wk,btn("btn2","Записать",()=>{let c=who!==null?J.clients[who]:null;
     if(!c){const v=name.value.trim();if(!v)return toast("Нужны хотя бы инициалы");c={id:Date.now(),alias:v,rate:0,slots:[],meet:[],sessions:[],repeat:[]};J.clients.push(c)}
     const dd=d.value||date,tm=t.value||"19:00";if(wk.classList.contains("on"))c.slots.push({dow:(new Date(dd+"T12:00").getDay()+6)%7,time:tm,from:dd});else c.meet.push({date:dd,time:tm});
-    selDay=dd;cur=new Date(dd+"T12:00");cur.setDate(1);saveJ();closeSheet();hap("medium");renderJ()}))})}
+    selDay=dd;cur=new Date(dd+"T12:00");cur.setDate(1);saveJ();closeSheet();hap("medium");renderJ();const w=wk.classList.contains("on");toGoogle(c,dd,tm,w).then(ok=>{if(!ok)afterSave(c,dd,tm,w)})}))})}
+let CFG={};
+async function toGoogle(c,date,time,weekly){
+ if(CFG.script&&TG&&TG.initData){try{const r=await fetch(CFG.script,{method:"POST",body:JSON.stringify({initData:TG.initData,action:"event",title:"Клиент "+c.alias,date,time,weekly})}).then(r=>r.json());if(r.ok){toast("В Google Календаре, с напоминаниями");return true}toast("Календарь ответил: "+r.error)}catch(e){toast("Календарь не ответил")}}
+ return false}
+function afterSave(c,date,time,weekly){sheet(sh=>{sh.append(el("h3",null,"Записано"),el("p","hint",c.alias+", "+human(date)+" в "+time+(weekly?", каждую неделю":"")));
+  sh.append(btn("btn2","Добавить в Google Календарь",()=>openLink(calLink(c,date,time,weekly))),el("p","hint","Откроется Google с готовым событием, там нажми «Сохранить». Напоминание будет то, что стоит в твоём календаре по умолчанию."),btn("btn2 g","Готово",closeSheet))})}
 function calLink(c,date,time,weekly){const [h,m]=time.split(":"),end=new Date(date+"T"+time);end.setHours(end.getHours()+1);
  return "https://calendar.google.com/calendar/render?action=TEMPLATE&text="+encodeURIComponent("Клиент "+c.alias)+"&dates="+date.replace(/-/g,"")+"T"+h+m+"00/"+key(end).replace(/-/g,"")+"T"+pad(end.getHours())+pad(end.getMinutes())+"00&ctz=Europe/Minsk"+(weekly?"&recur="+encodeURIComponent("RRULE:FREQ=WEEKLY"):"")}
 function clientSheet(i){const c=J.clients[i];sheet(sh=>{sh.append(el("h3",null,c.alias));
   const done=()=>{saveJ();renderJ();clientSheet(i)};
-  sh.append(el("span","lab","Записи"));
+  const sec=t=>{const w=el("div","sec");w.append(el("h4",null,t));sh.append(w);return w};
+  const s1=sec("Встречи");
   const list=[...c.slots.map((s,n)=>({s,n,w:true})),...c.meet.map((s,n)=>({s,n,w:false})).filter(x=>x.s.date>=today)];
   list.forEach(({s,n,w})=>{const r=el("div","rep");r.append(el("span",null,w?"каждый "+DN[s.dow]+" в "+s.time:human(s.date)+" в "+s.time));
-   let date=s.date;if(w){const d=new Date();while((d.getDay()+6)%7!==s.dow)d.setDate(d.getDate()+1);date=key(d)}
-   r.append(btn("tg","в Google",()=>openLink(calLink(c,date,s.time,w))),btn(null,"×",()=>{if(!confirm("Убрать эту запись?"))return;(w?c.slots:c.meet).splice(n,1);done()}));sh.append(r)});
-  if(!list.length)sh.append(el("p","hint","Будущих записей нет."));
-  sh.append(btn("btn2 g","+ Новая запись",()=>addSheet(today,i)));
-  sh.append(el("span","lab","Заметка о сессии"));const dt=el("input","in");dt.type="date";dt.value=today;const fee=el("input","in");fee.inputMode="numeric";fee.placeholder="Сумма, BYN";fee.value=c.rate||"";const two=el("div","two");two.append(dt,fee);
+   let date=s.date||today;if(w){const d=new Date();while((d.getDay()+6)%7!==s.dow)d.setDate(d.getDate()+1);date=key(d)}
+   r.append(btn("tg","в Google",()=>openLink(calLink(c,date,s.time,w))),btn(null,"×",()=>{if(!confirm("Убрать эту запись?"))return;(w?c.slots:c.meet).splice(n,1);done()}));s1.append(r)});
+  if(!list.length)s1.append(el("p","hint","Будущих записей нет."));
+  s1.append(btn("btn2","+ Новая запись",()=>addSheet(today,i)));
+  const s2=sec("Заметка о сессии");const dt=el("input","in");dt.type="date";dt.value=today;const fee=el("input","in");fee.inputMode="numeric";fee.placeholder="Сумма, BYN";fee.value=c.rate||"";const two=el("div","two");two.append(dt,fee);
   const note=el("textarea","ta");note.placeholder="Что было, к чему вернуться";note.style.marginTop="8px";const pd=btn("tg","Оплачено",()=>pd.classList.toggle("on"));pd.style.marginTop="10px";
-  sh.append(two,note,pd,btn("btn2","Сохранить заметку",()=>{c.rate=+fee.value||c.rate;c.sessions.unshift({id:Date.now(),date:dt.value||today,fee:+fee.value||0,paid:pd.classList.contains("on"),note:note.value.trim()});hap("medium");done()}));
-  sh.append(el("span","lab","Напоминать перед каждой встречей"));c.repeat.forEach((t,k)=>{const r=el("div","rep");r.append(el("span",null,t),btn(null,"×",()=>{c.repeat.splice(k,1);done()}));sh.append(r)});
-  const rin=el("input","in");rin.placeholder="Например: спросить про сон";rin.style.marginTop="7px";sh.append(rin,btn("btn2 g","Добавить напоминание",()=>{const v=rin.value.trim();if(!v)return;c.repeat.push(v);done()}));
+  s2.append(two,note,pd,btn("btn2 g","Сохранить заметку",()=>{c.rate=+fee.value||c.rate;c.sessions.unshift({id:Date.now(),date:dt.value||today,fee:+fee.value||0,paid:pd.classList.contains("on"),note:note.value.trim()});hap("medium");done()}));
+  const s3=sec("Напоминать перед встречей");c.repeat.forEach((t,k)=>{const r=el("div","rep");r.append(el("span",null,t),btn(null,"×",()=>{c.repeat.splice(k,1);done()}));s3.append(r)});
+  const rin=el("input","in");rin.placeholder="Например: спросить про сон";rin.style.marginTop="7px";s3.append(rin,btn("btn2 g","Добавить напоминание",()=>{const v=rin.value.trim();if(!v)return;c.repeat.push(v);done()}));
   if(c.sessions.length)sh.append(el("span","lab","История"));
   c.sessions.slice(0,30).forEach(s=>{const w=el("div","glass ses"),h=el("div","h");h.append(el("b",null,human(s.date)+" · "+money(s.fee)),btn("tg"+(s.paid?" on":""),s.paid?"оплачено":"не оплачено",()=>{s.paid=!s.paid;done()}));w.append(h);if(s.note)w.append(el("p",null,s.note));sh.append(w)});
-  const del=btn("btn2 g","Удалить клиента",()=>{if(!confirm("Удалить клиента и все записи?"))return;J.clients.splice(i,1);saveJ();closeSheet();renderJ()});del.style.marginTop="18px";sh.append(del)})}
+  const del=btn("btn2 red","Удалить клиента",()=>{if(!confirm("Удалить клиента и все записи?"))return;J.clients.splice(i,1);saveJ();closeSheet();renderJ()});sh.append(del)})}
 
 /* ---------- статистика ---------- */
-let STATS=null;
+let STATS=null,PER=30;
+const back=n=>{const d=new Date();d.setDate(d.getDate()-n);return key(d)};
+$("#from").value=back(13);$("#to").value=today;$("#from").onchange=$("#to").onchange=()=>renderStats();
+$("#seg").onclick=e=>{const b=e.target.closest("button");if(!b)return;PER=+b.dataset.d;$$("#seg button").forEach(x=>x.classList.toggle("on",x===b));$("#range").hidden=PER!==0;hap();renderStats()};
 function renderStats(){if(!STATS){$("#upd").textContent="статистика пока не загрузилась";return}
- const P=STATS.posts,sum=k=>P.reduce((a,p)=>a+(p[k]||0),0),nf=n=>n.toLocaleString("ru-RU");
+ const from=PER?back(PER-1):$("#from").value,to=PER?today:$("#to").value,nf=n=>n.toLocaleString("ru-RU");
+ const P=STATS.posts.filter(p=>p.date>=from&&p.date<=to),sum=k=>P.reduce((a,p)=>a+(p[k]||0),0);
  $("#upd").textContent="данные на "+new Date(STATS.updated).toLocaleDateString("ru-RU",{day:"numeric",month:"long"});
+ const last=STATS.posts.map(p=>p.date).sort().pop(),first=STATS.posts.map(p=>p.date).sort()[0];
+ $("#stnote").textContent=!P.length?"За этот период постов не было. Последний вышел "+human(last,{day:"numeric",month:"long"})+".":"Считаются посты, опубликованные за период."+(from<first?" Самые ранние данные: "+human(first,{day:"numeric",month:"long"})+".":"");
  const t=$("#tiles");t.textContent="";[[nf(sum("views")),"просмотров"],[nf(sum("likes")),"лайков"],[nf(sum("comments")),"комментариев"],[P.length,"постов"]].forEach(([v,l])=>{const w=el("div","glass tile");w.append(el("b",null,v),el("span",null,l));t.append(w)});
- const b=$("#best");b.textContent="";const top=[...P].sort((a,c)=>c.views-a.views).slice(0,5),max=top[0]?top[0].views:1;
- top.forEach(p=>{const c=el("div","glass bp"),bar=el("div","bar"),i=el("i");i.style.width=Math.max(2,p.views/max*100)+"%";bar.append(i);c.append(el("p",null,p.text),bar,el("small",null,nf(p.views)+" просмотров · "+p.likes+" лайков · "+p.comments+" комментариев"));b.append(c)})}
+ const b=$("#best");b.textContent="";const top=[...P].sort((a,c)=>c.views-a.views).slice(0,5),max=top[0]&&top[0].views||1;
+ top.forEach(p=>{const c=el("div","glass bp"),bar=el("div","bar"),i=el("i");i.style.width=Math.max(2,p.views/max*100)+"%";bar.append(i);c.append(el("p",null,p.text),bar,el("small",null,human(p.date)+" · "+nf(p.views)+" просмотров · "+p.likes+" лайков · "+p.comments+" комментариев"));b.append(c)})}
 
 /* ---------- общее ---------- */
 $("#tabs").onclick=e=>{const b=e.target.closest("button");if(!b)return;const v=b.dataset.v;$$("#tabs button").forEach(x=>x.classList.toggle("on",x===b));$$(".view").forEach(x=>x.classList.toggle("on",x.id==="v-"+v));$("#dock").style.display=v==="today"?"":"none";scrollTo({top:0});hap();if(v==="jr")renderJ();if(v==="st"){renderStats();loadStats()}};
@@ -299,9 +328,8 @@ function start(d){POOL=d.pool;ensureDay();renderPosts()}
 const get=u=>fetch(u,{cache:"no-store"}).then(r=>r.ok?r.json():Promise.reject(r.status));
 function loadStats(){if(window.__STATS){STATS=window.__STATS;renderStats();return}get("stats.json").then(j=>{STATS=j;renderStats()}).catch(()=>{})}
 if(window.__POSTS)start(window.__POSTS);else get("pool.json").then(start).catch(()=>{$("#posts").append(el("p","hint","Посты не загрузились. Проверь интернет и открой ещё раз."))});
-loadStats();renderJ();
-if(TG){try{if(TG.isVersionAtLeast("8.0")&&TG.requestFullscreen&&/ios|android/.test(TG.platform))TG.requestFullscreen()}catch(_){}
- try{if(TG.isVersionAtLeast("8.0")&&TG.addToHomeScreen){TG.checkHomeScreenStatus(st=>{if(st==="missed"||st==="unknown")$("#a2h").hidden=false});$("#a2h").onclick=()=>TG.addToHomeScreen()}}catch(_){}}
+loadStats();renderJ();get("config.json").then(c=>CFG=c).catch(()=>{});
+if(TG){try{if(TG.isVersionAtLeast("8.0")&&TG.addToHomeScreen){TG.checkHomeScreenStatus(st=>{if(st==="missed"||st==="unknown")$("#a2h").hidden=false});$("#a2h").onclick=()=>TG.addToHomeScreen()}}catch(_){}}
 window.__app={check};
 
 </script>
