@@ -358,6 +358,9 @@ kb.addEventListener("mousedown",e=>e.preventDefault());
 document.addEventListener("focusin",e=>{if(!typing(e.target))return;placeKb();kb.hidden=false;$("#sheet").classList.add("kbd")});
 document.addEventListener("focusout",()=>setTimeout(()=>{if(typing(document.activeElement))return;kb.hidden=true;$("#sheet").classList.remove("kbd")},120));
 $("#sheet").addEventListener("click",e=>{if(!e.target.closest("textarea,input,button,select"))hideKb()});
+const VER="202612141413";
+/* телефон держит старую копию: сверяемся с version.json и один раз перезагружаемся, сохраняя данные запуска из Telegram */
+if(location.protocol==="https:"&&!window.claude)fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.json()).then(j=>{if(!j.v||j.v===VER||sessionStorage.getItem("upd")===j.v)return;sessionStorage.setItem("upd",j.v);location.replace(location.pathname+"?v="+j.v+location.hash)}).catch(()=>{});
 window.__app={check};
 
 </script>
