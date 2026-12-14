@@ -196,7 +196,7 @@ function whenText(id){const i=shown().indexOf(id);return i<0?"":at(slots(shown()
 const inQueue=id=>S.q[id]&&new Date(S.q[id].due)>new Date();
 const shown=()=>S.day?S.day.ids.filter(id=>!S.day.hidden.includes(id)&&!inQueue(id)):[];
 const timeOf=id=>TIMES[S.day.ids.indexOf(id)]||"18:00";
-function chip(tag){const c=el("span","chip",tag);c.style.background=COL[tag]||"#7df0bf";return c}
+function chip(tag){const c=el("span","chip",tag);c.style.background=COL[tag]||"hsl("+[...tag].reduce((h,x)=>(h*31+x.charCodeAt(0))%360,0)+" 75% 76%)";return c}
 function check(pa){const bad=[],all=pa.join("\n");
  if(pa[0]&&pa[0].length>280)bad.push("Первая часть длиннее 280 знаков: начало лучше короче");
  pa.forEach((p,i)=>{if(p.length>500)bad.push("Часть "+(i+1)+" длиннее 500 знаков: Threads её не примет")});
@@ -219,7 +219,7 @@ function swap(id){const n=fresh(S.day.ids);if(!n)return toast("Других по
 function skip(id,card){if(S.day.hidden.includes(id))return;card.classList.add("gone");hap("medium");S.day.hidden.push(id);save();setTimeout(renderPosts,300)}
 $("#restore").onclick=()=>{S.day.hidden=[];save();hap();renderPosts()};
 function renderIdeas(){const b=$("#ideas");b.textContent="";
- POOL.filter(p=>!S.day.ids.includes(p.id)&&!inQueue(p.id)).sort((a,c)=>S.seen.includes(a.id)-S.seen.includes(c.id)).slice(0,6).forEach(p=>{
+ POOL.filter(p=>!S.day.ids.includes(p.id)&&!inQueue(p.id)).sort((a,c)=>S.seen.includes(a.id)-S.seen.includes(c.id)).slice(0,10).forEach(p=>{
   const d=el("button","idea");d.append(chip(p.tag),el("span",null,parts(p.id)[0].split("\n")[0]),el("span","a","+ добавить в сегодня"));
   d.onclick=()=>{S.day.ids.push(p.id);if(!S.seen.includes(p.id))S.seen.push(p.id);save();hap("medium");renderPosts();toast("Добавлено в посты на сегодня");const n=$$("#posts .post").pop();n&&n.scrollIntoView({behavior:"smooth",block:"center"})};b.append(d)})}
 function editPost(id){const cur=[...parts(id)];sheet(sh=>{sh.append(el("h3",null,"Правка поста"));const list=el("div");sh.append(list);const warn=el("p","hint");
@@ -343,7 +343,7 @@ function renderStats(){if(!STATS){$("#upd").textContent="статистика п
 /* ---------- общее ---------- */
 $("#tabs").onclick=e=>{const b=e.target.closest("button");if(!b)return;const v=b.dataset.v;$$("#tabs button").forEach(x=>x.classList.toggle("on",x===b));$$(".view").forEach(x=>x.classList.toggle("on",x.id==="v-"+v));$("#dock").style.display=v==="today"?"":"none";scrollTo({top:0});hap();if(v==="jr")renderJ();if(v==="st"){renderStats();loadStats()}};
 $("#date").textContent=new Date().toLocaleDateString("ru-RU",{weekday:"long",day:"numeric",month:"long"});
-function start(d){POOL=d.pool;ensureDay();renderPosts()}
+function start(d){POOL=[...d.pool].sort((a,b)=>(b.added||"").localeCompare(a.added||""));ensureDay();renderPosts()}
 const get=u=>fetch(u,{cache:"no-store"}).then(r=>r.ok?r.json():Promise.reject(r.status));
 function loadStats(){if(window.__STATS){STATS=window.__STATS;renderStats();return}get("stats.json").then(j=>{STATS=j;renderStats()}).catch(()=>{})}
 if(window.__POSTS)start(window.__POSTS);else get("pool.json").then(start).catch(()=>{$("#posts").append(el("p","hint","Посты не загрузились. Проверь интернет и открой ещё раз."))});
@@ -358,7 +358,7 @@ kb.addEventListener("mousedown",e=>e.preventDefault());
 document.addEventListener("focusin",e=>{if(!typing(e.target))return;placeKb();kb.hidden=false;$("#sheet").classList.add("kbd")});
 document.addEventListener("focusout",()=>setTimeout(()=>{if(typing(document.activeElement))return;kb.hidden=true;$("#sheet").classList.remove("kbd")},120));
 $("#sheet").addEventListener("click",e=>{if(!e.target.closest("textarea,input,button,select"))hideKb()});
-const VER="202612142315";
+const VER="202612142331";
 /* телефон держит старую копию: сверяемся с version.json и один раз перезагружаемся, сохраняя данные запуска из Telegram */
 if(location.protocol==="https:"&&!window.claude)fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.json()).then(j=>{if(!j.v||j.v===VER||sessionStorage.getItem("upd")===j.v)return;sessionStorage.setItem("upd",j.v);location.replace(location.pathname+"?v="+j.v+location.hash)}).catch(()=>{});
 window.__app={check};
