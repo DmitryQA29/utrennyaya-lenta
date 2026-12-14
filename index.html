@@ -114,6 +114,11 @@ canvas{position:fixed;inset:0;pointer-events:none;z-index:70}
 .more{border:0;background:none;color:var(--mint);font:600 14px var(--b);padding:0 0 12px}
 .rep button.tg{font-size:12px}
 .qrow{display:flex;gap:10px;align-items:center;padding:12px 14px;margin-bottom:8px}.qrow .w{flex:1;min-width:0}.qrow b{display:block;font:600 13px var(--d);color:var(--mint)}.qrow span{display:block;font-size:13.5px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.qrow button{border:0;border-radius:12px;padding:9px 12px;font:600 13px var(--b);background:rgba(255,92,80,.16);color:#ff7d70}
+.hint:empty{display:none}
+.sheet h3+.hint{margin:0 2px 16px}.sheet .qrow{margin-bottom:10px}.sheet .qrow+.btn2{margin-top:8px}.sheet .btn2+.btn2{margin-top:10px}
+.qrow .w{cursor:pointer}.qrow.open{flex-direction:column;align-items:stretch}.qrow.open .w>span{white-space:pre-wrap;overflow:visible;line-height:1.45;margin-top:8px;color:var(--ink)}
+.kb{position:fixed;right:12px;top:0;z-index:80;border:0;border-radius:99px;padding:10px 18px;font:600 15px var(--b);background:var(--mint);color:#04150e;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+.sheet.kbd{padding-bottom:55vh}
 </style>
 </head>
 <body>
@@ -171,7 +176,7 @@ function closeSheet(){$("#sheet").classList.remove("on");$("#back").classList.re
 $("#back").onclick=closeSheet;
 
 /* ---------- посты ---------- */
-const COL={"Отношения":"#ffb4a4","Границы":"#9bf5cf","Тревога":"#7df0bf","Декабрь":"#a9e4f2","Семья":"#ffd68a","Работа":"#d8e8a8","Стыд":"#e3c4ff","Усталость":"#b9c7ff","Дружба":"#ffc46b","Психолог":"#c7f0e0","Потери":"#bcd4e6"};
+const COL={"Отношения":"#ff9d8a","Границы":"#8ef0b8","Тревога":"#c4a7ff","Декабрь":"#8fdcff","Семья":"#ffe27a","Работа":"#c9e265","Стыд":"#ff9fd0","Усталость":"#8fa8ff","Дружба":"#ffab52","Психолог":"#e9ddc4","Потери":"#c3cad6"};
 const TIMES=["09:30","13:00","20:30"];
 const S=Object.assign({seen:[],ed:{},q:{},pause:false,day:null},JSON.parse(localStorage.getItem("lt4")||"{}"));
 const save=()=>localStorage.setItem("lt4",JSON.stringify(S));
@@ -241,9 +246,10 @@ $("#go").onclick=async()=>{if(S.pause)return toast("Выключи паузу в
   if(out){const err=el("p","hint"),go=btn("btn2","Отправить "+ids.length+" "+plural(ids.length),async()=>{go.disabled=true;go.textContent="Отправляю…";err.textContent="";let n=0;
      try{for(let i=0;i<ids.length;i++){const id=ids[i],bid=await out.send(id,parts(id),when[i]);S.q[id]={bid,due:when[i].toISOString()};save();n++}closeSheet();hap("heavy");toast("В очереди: "+n+" "+plural(n))}
      catch(e){go.disabled=false;go.textContent="Повторить";err.textContent="Не отправилось (ушло "+n+"): "+(e.message||e.code||e)}renderPosts()});sh.append(go,err,btn("btn2 g","Не сейчас",closeSheet))}})};
+const OPENQ=new Set();
 function renderQueue(){const b=$("#queue");b.textContent="";const ids=Object.keys(S.q).filter(id=>inQueue(id)&&byId(id)).sort((a,c)=>S.q[a].due.localeCompare(S.q[c].due));if(!ids.length)return;
  b.append(el("h2",null,"Выйдут сами"));b.lastChild.style.marginTop="0";
- ids.forEach(id=>{const r=el("div","glass qrow"),w=el("div","w");w.append(el("b",null,at(new Date(S.q[id].due))),el("span",null,parts(id)[0].split("\n")[0]));r.append(w,btn(null,"Отменить",()=>cancel(id)));b.append(r)})}
+ ids.forEach(id=>{const open=OPENQ.has(id),r=el("div","glass qrow"+(open?" open":"")),w=el("div","w");w.append(el("b",null,at(new Date(S.q[id].due))+(open?" ▴":" ▾")),el("span",null,open?parts(id).join("\n\n"):parts(id)[0].split("\n")[0]));w.onclick=()=>{open?OPENQ.delete(id):OPENQ.add(id);hap();renderQueue()};r.append(w,btn(null,"Отменить",()=>cancel(id)));b.append(r)})}
 async function cancel(id){const out=await sender();if(!S.q[id].bid||!out||!out.cancel)return toast("Этот пост отменяется в самом Buffer");
  try{await out.cancel(S.q[id].bid);delete S.q[id];save();hap("medium");toast("Отменено");renderPosts()}catch(e){toast("Не отменилось: "+e.message)}}
 async function copyText(t){try{await navigator.clipboard.writeText(t);return true}catch(_){const a=document.createElement("textarea");a.value=t;a.style.cssText="position:fixed;opacity:0;user-select:text;-webkit-user-select:text";document.body.append(a);a.select();a.setSelectionRange(0,t.length);let ok=false;try{ok=document.execCommand("copy")}catch(e){}a.remove();return ok}}
@@ -343,6 +349,15 @@ function loadStats(){if(window.__STATS){STATS=window.__STATS;renderStats();retur
 if(window.__POSTS)start(window.__POSTS);else get("pool.json").then(start).catch(()=>{$("#posts").append(el("p","hint","Посты не загрузились. Проверь интернет и открой ещё раз."))});
 loadStats();renderJ();get("config.json").then(c=>CFG=c).catch(()=>{});
 if(TG){try{if(TG.isVersionAtLeast("8.0")&&TG.addToHomeScreen){TG.checkHomeScreenStatus(st=>{if(st==="missed"||st==="unknown")$("#a2h").hidden=false});$("#a2h").onclick=()=>TG.addToHomeScreen()}}catch(_){}}
+const kb=btn("kb","✓ Готово",()=>hideKb());kb.hidden=true;document.body.append(kb);
+const typing=e=>e&&e.matches&&e.matches("textarea,input:not([type=date]):not([type=time])");
+function hideKb(){const a=document.activeElement;if(a&&a.blur)a.blur();try{TG&&TG.hideKeyboard&&TG.hideKeyboard()}catch(_){}}
+function placeKb(){const v=window.visualViewport;kb.style.top=((v?v.offsetTop+v.height:innerHeight)-52)+"px"}
+if(window.visualViewport){visualViewport.addEventListener("resize",placeKb);visualViewport.addEventListener("scroll",placeKb)}
+kb.addEventListener("mousedown",e=>e.preventDefault());
+document.addEventListener("focusin",e=>{if(!typing(e.target))return;placeKb();kb.hidden=false;$("#sheet").classList.add("kbd")});
+document.addEventListener("focusout",()=>setTimeout(()=>{if(typing(document.activeElement))return;kb.hidden=true;$("#sheet").classList.remove("kbd")},120));
+$("#sheet").addEventListener("click",e=>{if(!e.target.closest("textarea,input,button,select"))hideKb()});
 window.__app={check};
 
 </script>
