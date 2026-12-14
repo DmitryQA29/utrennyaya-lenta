@@ -176,13 +176,13 @@ function closeSheet(){$("#sheet").classList.remove("on");$("#back").classList.re
 $("#back").onclick=closeSheet;
 
 /* ---------- посты ---------- */
-const COL={"Отношения":"#ff9d8a","Границы":"#8ef0b8","Тревога":"#c4a7ff","Декабрь":"#8fdcff","Семья":"#ffe27a","Работа":"#c9e265","Стыд":"#ff9fd0","Усталость":"#8fa8ff","Дружба":"#ffab52","Психолог":"#e9ddc4","Потери":"#c3cad6"};
+const COL={"Границы":"#8ef0b8","Мысли по кругу":"#8fdcff","Стыд":"#ff9fd0","Тревога":"#c4a7ff","Вина":"#ffe27a","Помощь":"#ffab52","Одиночество":"#8fa8ff","Усталость":"#c9e265","Пара":"#ff9d8a","Желания":"#e9ddc4"};
 const TIMES=["09:30","13:00","20:30"];
 const S=Object.assign({seen:[],ed:{},q:{},pause:false,day:null},JSON.parse(localStorage.getItem("lt4")||"{}"));
 const save=()=>localStorage.setItem("lt4",JSON.stringify(S));
 let POOL=[];
 const byId=id=>POOL.find(p=>p.id===id);
-const parts=id=>S.ed[id]||byId(id).parts;
+const parts=id=>S.ed[id]||(byId(id)||{}).parts||(S.q[id]&&S.q[id].p)||[""];
 function fresh(taken){let p=POOL.find(q=>!S.seen.includes(q.id)&&!taken.includes(q.id));
  if(!p){S.seen=[...taken];p=POOL.find(q=>!taken.includes(q.id))}
  if(p)S.seen.push(p.id);return p&&p.id}
@@ -244,10 +244,10 @@ $("#go").onclick=async()=>{if(S.pause)return toast("Выключи паузу в
   sh.append(el("p","hint",out?"Посты выйдут сами в это время. До выхода их можно отменить.":"Её нужно один раз настроить. Пока этого не сделано, ничего само не уйдёт. Можно опубликовать пост руками: нажми на него."));
   ids.forEach((id,i)=>{const r=el("div","glass qrow"),w=el("div","w");w.append(el("b",null,out?at(when[i]):byId(id).tag),el("span",null,parts(id)[0].split("\n")[0]));r.append(w);if(!out)r.onclick=()=>manual(id);sh.append(r)});
   if(out){const err=el("p","hint"),go=btn("btn2","Отправить "+ids.length+" "+plural(ids.length),async()=>{go.disabled=true;go.textContent="Отправляю…";err.textContent="";let n=0;
-     try{for(let i=0;i<ids.length;i++){const id=ids[i],bid=await out.send(id,parts(id),when[i]);S.q[id]={bid,due:when[i].toISOString()};save();n++}closeSheet();hap("heavy");toast("В очереди: "+n+" "+plural(n))}
+     try{for(let i=0;i<ids.length;i++){const id=ids[i],bid=await out.send(id,parts(id),when[i]);S.q[id]={bid,due:when[i].toISOString(),p:parts(id),tag:byId(id).tag};save();n++}closeSheet();hap("heavy");toast("В очереди: "+n+" "+plural(n))}
      catch(e){go.disabled=false;go.textContent="Повторить";err.textContent="Не отправилось (ушло "+n+"): "+(e.message||e.code||e)}renderPosts()});sh.append(go,err,btn("btn2 g","Не сейчас",closeSheet))}})};
 const OPENQ=new Set();
-function renderQueue(){const b=$("#queue");b.textContent="";const ids=Object.keys(S.q).filter(id=>inQueue(id)&&byId(id)).sort((a,c)=>S.q[a].due.localeCompare(S.q[c].due));if(!ids.length)return;
+function renderQueue(){const b=$("#queue");b.textContent="";const ids=Object.keys(S.q).filter(id=>inQueue(id)&&(byId(id)||S.q[id].p)).sort((a,c)=>S.q[a].due.localeCompare(S.q[c].due));if(!ids.length)return;
  b.append(el("h2",null,"Выйдут сами"));b.lastChild.style.marginTop="0";
  ids.forEach(id=>{const open=OPENQ.has(id),r=el("div","glass qrow"+(open?" open":"")),w=el("div","w");w.append(el("b",null,at(new Date(S.q[id].due))+(open?" ▴":" ▾")),el("span",null,open?parts(id).join("\n\n"):parts(id)[0].split("\n")[0]));w.onclick=()=>{open?OPENQ.delete(id):OPENQ.add(id);hap();renderQueue()};r.append(w,btn(null,"Отменить",()=>cancel(id)));b.append(r)})}
 async function cancel(id){const out=await sender();if(!S.q[id].bid||!out||!out.cancel)return toast("Этот пост отменяется в самом Buffer");
@@ -358,7 +358,7 @@ kb.addEventListener("mousedown",e=>e.preventDefault());
 document.addEventListener("focusin",e=>{if(!typing(e.target))return;placeKb();kb.hidden=false;$("#sheet").classList.add("kbd")});
 document.addEventListener("focusout",()=>setTimeout(()=>{if(typing(document.activeElement))return;kb.hidden=true;$("#sheet").classList.remove("kbd")},120));
 $("#sheet").addEventListener("click",e=>{if(!e.target.closest("textarea,input,button,select"))hideKb()});
-const VER="202612141413";
+const VER="202612142239";
 /* телефон держит старую копию: сверяемся с version.json и один раз перезагружаемся, сохраняя данные запуска из Telegram */
 if(location.protocol==="https:"&&!window.claude)fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.json()).then(j=>{if(!j.v||j.v===VER||sessionStorage.getItem("upd")===j.v)return;sessionStorage.setItem("upd",j.v);location.replace(location.pathname+"?v="+j.v+location.hash)}).catch(()=>{});
 window.__app={check};
