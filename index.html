@@ -74,7 +74,7 @@ canvas{position:fixed;inset:0;pointer-events:none;z-index:70}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 /* layout: аврора-фон; колонка 440px; 3 вкладки снизу; шторки для редактора, отправки и клиента */
 .chip{display:inline-block;border-radius:99px;padding:4px 11px;font:600 12px var(--b);color:#07130e;background:var(--mint)}
-.ph{display:flex;align-items:center;gap:10px;margin-bottom:12px}.ph .tmc{margin-left:auto;color:var(--mute);font:600 13px var(--b)}
+.ph{display:flex;align-items:center;gap:10px;margin-bottom:12px}.ph .tmc{margin-left:auto;color:var(--mint);font:600 13px var(--b);background:none;border:0;padding:8px 0 8px 10px}
 .pt{padding-left:16px}.pt:before{left:2px;top:4px;bottom:8px}.pt.f{padding-left:0;font-size:16.5px}.pt.f:before{display:none}.pt.l:before{display:block;bottom:12px}
 .post.gone{opacity:0;transform:translateX(-110%)}
 .sent{color:var(--mint);font:600 12px var(--b)}
@@ -178,8 +178,8 @@ $("#back").onclick=closeSheet;
 
 /* ---------- посты ---------- */
 const COL={"Границы":"#8ef0b8","Мысли по кругу":"#8fdcff","Стыд":"#ff9fd0","Тревога":"#c4a7ff","Вина":"#ffe27a","Помощь":"#ffab52","Одиночество":"#8fa8ff","Усталость":"#c9e265","Пара":"#ff9d8a","Желания":"#e9ddc4"};
-const TIMES=["09:30","13:00","20:30"];
-const S=Object.assign({seen:[],ed:{},q:{},pause:false,day:null},JSON.parse(localStorage.getItem("lt4")||"{}"));
+const TIMES=["09:30","12:30","15:30","18:30","21:00"];
+const S=Object.assign({seen:[],ed:{},q:{},when:{},pause:false,day:null},JSON.parse(localStorage.getItem("lt4")||"{}"));
 const save=()=>localStorage.setItem("lt4",JSON.stringify(S));
 let POOL=[];
 const byId=id=>POOL.find(p=>p.id===id);
@@ -193,7 +193,14 @@ function slots(n){const busy=new Set(Object.keys(S.q).filter(inQueue).map(k=>new
  for(let d=0;out.length<n&&d<30;d++)for(const t of TIMES){const x=new Date();x.setDate(x.getDate()+d);const[h,m]=t.split(":");x.setHours(+h,+m,0,0);if(x.getTime()>now&&!busy.has(x.getTime())&&out.length<n)out.push(x)}return out}
 function dayWord(d){const k=key(d),t=new Date();t.setDate(t.getDate()+1);return k===today?"сегодня":k===key(t)?"завтра":d.toLocaleDateString("ru-RU",{day:"numeric",month:"short"})}
 const at=d=>dayWord(d)+" в "+pad(d.getHours())+":"+pad(d.getMinutes());
-function whenText(id){const i=shown().indexOf(id);return i<0?"":at(slots(shown().length)[i])}
+const mine=id=>S.when&&S.when[id]?new Date(S.when[id]):null;
+function plan(ids){const own=ids.map(mine),busy=own.filter(Boolean).map(d=>d.getTime()),free=slots(ids.length+busy.length).filter(d=>!busy.includes(d.getTime()));let k=0;return ids.map((id,n)=>own[n]||free[k++])}
+function whenText(id){const ids=shown(),i=ids.indexOf(id);if(i<0)return"";const d=plan(ids)[i];return at(d)+" ✎"}
+function pickTime(id){const cur=plan(shown())[shown().indexOf(id)]||new Date();sheet(sh=>{sh.append(el("h3",null,"Когда выпустить"),el("p","hint","Выбери день и время. Пост выйдет сам в этот момент."));
+  const d=el("input","in");d.type="date";d.value=key(cur);d.min=today;const t=el("input","in");t.type="time";t.value=pad(cur.getHours())+":"+pad(cur.getMinutes());const two=el("div","two");two.append(d,t);sh.append(two);
+  const ow=el("p","hint");ow.style.color="var(--red,#ff8a8a)";
+  sh.append(ow,btn("btn2","Готово",()=>{const x=new Date(d.value+"T"+(t.value||"12:00"));if(isNaN(x)||x.getTime()<Date.now()+4*60000){ow.textContent="Это время уже прошло. Выбери позже.";return}S.when[id]=d.value+"T"+(t.value||"12:00");save();closeSheet();hap("medium");renderPosts()}),
+   btn("btn2 g","Как обычно (ближайшее свободное)",()=>{delete S.when[id];save();closeSheet();renderPosts()}))})}
 const inQueue=id=>S.q[id]&&new Date(S.q[id].due)>new Date();
 const shown=()=>S.day?S.day.ids.filter(id=>!S.day.hidden.includes(id)&&!inQueue(id)):[];
 const timeOf=id=>TIMES[S.day.ids.indexOf(id)]||"18:00";
@@ -209,7 +216,7 @@ function check(pa){const bad=[],all=pa.join("\n");
  return{bad}}
 function renderPosts(){const box=$("#posts");box.textContent="";
  shown().forEach(id=>{const p=byId(id),pa=parts(id),c=el("div","post");
-  const ph=el("div","ph");ph.append(chip((p.n?"№"+p.n+" · ":"")+p.tag));ph.append(el("span","tmc",whenText(id)));c.append(ph);
+  const ph=el("div","ph");ph.append(chip((p.n?"№"+p.n+" · ":"")+p.tag));const tm=btn("tmc",whenText(id),()=>pickTime(id));ph.append(tm);c.append(ph);
   (OPEN.has(id)?pa:pa.slice(0,1)).forEach((t,k)=>c.append(el("div","pt"+(k?"":" f")+(k&&k===pa.length-1?" l":""),t)));
   if(pa.length>1)c.append(btn("more",OPEN.has(id)?"Свернуть":"Читать дальше · ещё "+(pa.length-1),()=>{OPEN.has(id)?OPEN.delete(id):OPEN.add(id);hap();renderPosts()}));
   const bad=check(pa).bad;if(bad.length)c.append(el("div","flag bad",bad[0]));
@@ -245,9 +252,9 @@ const api=body=>fetch(CFG.script,{method:"POST",body:JSON.stringify({initData:TG
 async function sender(){if(CFG.script&&TG&&TG.initData)return{send:async(id,pa,due)=>(await api({action:"schedule",key:id,parts:pa,dueAt:iso(due)})).id,cancel:bid=>api({action:"cancel",id:bid})};
  if(window.claude){let m=null;try{m=await claude.use("mcp")}catch(e){}if(m)return{send:async(id,pa,due)=>{await m.callTool("Buffer","create_post",{channelId:CH,schedulingType:"automatic",mode:"customScheduled",dueAt:iso(due),text:pa[0],metadata:{threads:{type:"post",thread:pa.map(t=>({text:t}))}}});return null},cancel:null}}
  return null}
-$("#go").onclick=async()=>{if(S.pause)return toast("Выключи паузу внизу страницы");const ids=shown();if(!ids.length)return toast("Отправлять нечего");hap("medium");const out=await sender(),when=slots(ids.length);
+$("#go").onclick=async()=>{if(S.pause)return toast("Выключи паузу внизу страницы");const ids=shown();if(!ids.length)return toast("Отправлять нечего");hap("medium");const out=await sender(),when=plan(ids);
  sheet(sh=>{sh.append(el("h3",null,out?"Отправить в Threads?":"Автоотправка не подключена"));
-  sh.append(el("p","hint",out?"Посты выйдут сами в это время. До выхода их можно отменить.":"Её нужно один раз настроить. Пока этого не сделано, ничего само не уйдёт. Можно опубликовать пост руками: нажми на него."));
+  sh.append(el("p","hint",out?"Посты выйдут сами в это время. Время можно поменять на карточке поста. До выхода пост можно отменить.":"Её нужно один раз настроить. Пока этого не сделано, ничего само не уйдёт. Можно опубликовать пост руками: нажми на него."));
   ids.forEach((id,i)=>{const r=el("div","glass qrow"),w=el("div","w");w.append(el("b",null,out?at(when[i]):byId(id).tag),el("span",null,parts(id)[0].split("\n")[0]));r.append(w);if(!out)r.onclick=()=>manual(id);sh.append(r)});
   if(out){const err=el("p","hint"),go=btn("btn2","Отправить "+ids.length+" "+plural(ids.length),async()=>{go.disabled=true;go.textContent="Отправляю…";err.textContent="";let n=0;
      try{for(let i=0;i<ids.length;i++){const id=ids[i],bid=await out.send(id,parts(id),when[i]);S.q[id]={bid,due:when[i].toISOString(),p:parts(id),tag:byId(id).tag};save();n++}closeSheet();hap("heavy");toast("В очереди: "+n+" "+plural(n))}
@@ -364,7 +371,7 @@ kb.addEventListener("mousedown",e=>e.preventDefault());
 document.addEventListener("focusin",e=>{if(!typing(e.target))return;placeKb();kb.hidden=false;$("#sheet").classList.add("kbd")});
 document.addEventListener("focusout",()=>setTimeout(()=>{if(typing(document.activeElement))return;kb.hidden=true;$("#sheet").classList.remove("kbd")},120));
 $("#sheet").addEventListener("click",e=>{if(!e.target.closest("textarea,input,button,select"))hideKb()});
-const VER="202612151136";
+const VER="202612151141";
 /* телефон держит старую копию: сверяемся с version.json и один раз перезагружаемся, сохраняя данные запуска из Telegram */
 if(location.protocol==="https:"&&!window.claude)fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.json()).then(j=>{if(!j.v||j.v===VER||sessionStorage.getItem("upd")===j.v)return;sessionStorage.setItem("upd",j.v);location.replace(location.pathname+"?v="+j.v+location.hash)}).catch(()=>{});
 window.__app={check};
