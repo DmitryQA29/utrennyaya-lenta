@@ -81,6 +81,7 @@ canvas{position:fixed;inset:0;pointer-events:none;z-index:70}
 .link{border:0;background:none;color:var(--mute);font:500 14px var(--b);padding:8px 2px;text-decoration:underline}
 .ideas{display:flex;gap:10px;overflow-x:auto;margin:0 -18px;padding:2px 18px 8px;scrollbar-width:none}.ideas::-webkit-scrollbar{display:none}
 .idea{flex:0 0 72%;border-radius:22px;padding:15px;background:var(--glass);border:1px solid var(--line);color:var(--ink);font:500 15px/1.4 var(--b);text-align:left;display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+#all{display:flex;flex-direction:column;gap:10px;margin-top:10px}#all .idea{flex:none;width:100%}
 .idea span.a{margin-top:auto;color:var(--mint);font-weight:600;font-size:13px}
 .dock{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 90px);padding:26px 18px 6px;background:linear-gradient(transparent,var(--bg) 60%);z-index:5}
 .dock:after{content:"";position:absolute;left:0;right:0;top:100%;height:120px;background:var(--bg);z-index:-1}
@@ -129,7 +130,7 @@ canvas{position:fixed;inset:0;pointer-events:none;z-index:70}
  <div id="queue"></div>
  <div id="posts"></div>
  <button class="link" id="restore" hidden></button>
- <h2>Темы про запас</h2><div class="ideas" id="ideas"></div>
+ <h2>Темы про запас</h2><div class="ideas" id="ideas"></div><button class="link" id="allbtn" hidden></button><div id="all" hidden></div>
  <div class="pz"><div><b>Пауза</b><small>Пока включена, отправка закрыта</small></div><button class="sw" id="sw" aria-label="Пауза"></button></div>
  <button class="btn2 g" id="a2h" hidden>Добавить иконку на экран телефона</button>
 </section>
@@ -217,11 +218,16 @@ function renderPosts(){const box=$("#posts");box.textContent="";
  const h=S.day.hidden.length;$("#restore").hidden=!h;$("#restore").textContent="Вернуть убранные ("+h+")";renderQueue();renderIdeas();syncDock()}
 function swap(id){const n=fresh(S.day.ids);if(!n)return toast("Других постов пока нет");S.day.ids[S.day.ids.indexOf(id)]=n;save();hap("medium");renderPosts()}
 function skip(id,card){if(S.day.hidden.includes(id))return;card.classList.add("gone");hap("medium");S.day.hidden.push(id);save();setTimeout(renderPosts,300)}
+$("#allbtn").onclick=()=>{ALLOPEN=!ALLOPEN;hap();renderIdeas()};
 $("#restore").onclick=()=>{S.day.hidden=[];save();hap();renderPosts()};
+let ALLOPEN=false;
 function renderIdeas(){const b=$("#ideas");b.textContent="";
- POOL.filter(p=>!S.day.ids.includes(p.id)&&!inQueue(p.id)).sort((a,c)=>S.seen.includes(a.id)-S.seen.includes(c.id)).slice(0,10).forEach(p=>{
-  const d=el("button","idea");d.append(chip(p.tag),el("span",null,parts(p.id)[0].split("\n")[0]),el("span","a","+ добавить в сегодня"));
-  d.onclick=()=>{S.day.ids.push(p.id);if(!S.seen.includes(p.id))S.seen.push(p.id);save();hap("medium");renderPosts();toast("Добавлено в посты на сегодня");const n=$$("#posts .post").pop();n&&n.scrollIntoView({behavior:"smooth",block:"center"})};b.append(d)})}
+ const rest=POOL.filter(p=>!S.day.ids.includes(p.id)&&!inQueue(p.id)).sort((a,c)=>(!!c.fav-!!a.fav)||(S.seen.includes(a.id)-S.seen.includes(c.id)));
+ const card=p=>{const d=el("button","idea");d.append(chip(p.tag),el("span",null,(p.fav?"★ ":"")+parts(p.id)[0].split("\n")[0]),el("span","a","+ добавить в сегодня"));
+  d.onclick=()=>{S.day.ids.push(p.id);if(!S.seen.includes(p.id))S.seen.push(p.id);save();hap("medium");renderPosts();toast("Добавлено в посты на сегодня");const n=$$("#posts .post").pop();n&&n.scrollIntoView({behavior:"smooth",block:"center"})};return d};
+ rest.slice(0,10).forEach(p=>b.append(card(p)));
+ const all=$("#all");all.textContent="";all.hidden=!ALLOPEN;const tg=$("#allbtn");tg.hidden=!rest.length;tg.textContent=ALLOPEN?"Скрыть список":"Показать все посты ("+rest.length+")";
+ if(ALLOPEN)rest.forEach(p=>all.append(card(p)))}
 function editPost(id){const cur=[...parts(id)];sheet(sh=>{sh.append(el("h3",null,"Правка поста"));const list=el("div");sh.append(list);const warn=el("p","hint");
   const upd=()=>{warn.textContent=check(cur).bad.join(". ")};
   const draw=()=>{list.textContent="";cur.forEach((t,k)=>{const l=el("span","lab","Часть "+(k+1));const n=el("span","cnt",t.length+"/500");l.append(n);const a=el("textarea","ta");a.value=t;
@@ -358,7 +364,7 @@ kb.addEventListener("mousedown",e=>e.preventDefault());
 document.addEventListener("focusin",e=>{if(!typing(e.target))return;placeKb();kb.hidden=false;$("#sheet").classList.add("kbd")});
 document.addEventListener("focusout",()=>setTimeout(()=>{if(typing(document.activeElement))return;kb.hidden=true;$("#sheet").classList.remove("kbd")},120));
 $("#sheet").addEventListener("click",e=>{if(!e.target.closest("textarea,input,button,select"))hideKb()});
-const VER="202612142331";
+const VER="202612151136";
 /* телефон держит старую копию: сверяемся с version.json и один раз перезагружаемся, сохраняя данные запуска из Telegram */
 if(location.protocol==="https:"&&!window.claude)fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.json()).then(j=>{if(!j.v||j.v===VER||sessionStorage.getItem("upd")===j.v)return;sessionStorage.setItem("upd",j.v);location.replace(location.pathname+"?v="+j.v+location.hash)}).catch(()=>{});
 window.__app={check};
